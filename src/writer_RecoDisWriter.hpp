@@ -1,7 +1,7 @@
 // writer_RecoDisWriter.hpp — CSV role "reco_dis": one row per event with reconstructed and true DIS kinematics.
 //
 // Needs: reco. Collections read: the seven InclusiveKinematics* collections (one method each),
-// MCParticles (beam proton, beam and scattered electron, the Λ), ReconstructedLambdas (the
+// MCParticles (beam proton, beam and scattered electron, the Λ), ReconstructedLambdaCandidates or ReconstructedLambdas (the
 // far-forward Λ), through the electron method's scat relation the reconstructed electron, and
 // ScatteredElectronsEMinusPz (the electron candidates ranked by E − pz).
 // Columns: event; x, q2, y, nu, w per method (da, esigma, electron, jb, ml, sigma, truth); the true
@@ -52,7 +52,7 @@ public:
     Needs needs() const override { return Needs{.reco = true, .sim = false}; }
 
     std::vector<std::string> collections() const override {
-        std::vector<std::string> names = {"MCParticles", "ReconstructedLambdas", "ReconstructedElectrons",
+        std::vector<std::string> names = {"MCParticles", "ReconstructedLambdaCandidates", "ReconstructedLambdas", "ReconstructedElectrons",
                                           "ReconstructedChargedParticles", "ReconstructedParticles", "ScatteredElectronsEMinusPz"};
         for (const auto& [method, collection] : kinematics_methods()) names.push_back(collection);
         return names;
@@ -268,9 +268,9 @@ private:
             ? mandelstam_t(assumed_beam_proton, mc.lambda) : 0.0;
 
         FourVector ff_lambda;
-        const auto* ff_lambdas = get_optional_collection<edm4eic::ReconstructedParticleCollection>(reco, "ReconstructedLambdas");
+        const auto* ff_lambdas = get_first_collection<edm4eic::ReconstructedParticleCollection>(reco, far_forward_lambda_collections());
         if (!ff_lambdas) {
-            skip_notes.note("ReconstructedLambdas", "collection not in file");
+            skip_notes.note("ReconstructedLambdaCandidates / ReconstructedLambdas", "collection not in file");
         } else if (!ff_lambdas->empty()) {
             const auto momentum = (*ff_lambdas)[0].getMomentum();
             ff_lambda = four_vector(momentum.x, momentum.y, momentum.z, lambda_mass);

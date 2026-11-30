@@ -1,7 +1,8 @@
 // writer_RecoFfLambdaWriter.hpp — CSV role "reco_ff_lambda": one row per far-forward Λ reconstructed as n γ γ.
 //
-// Needs: reco. Collections read: ReconstructedLambdas and, through its particles relation, the
-// decay products (ReconstructedLambdaDecayProductsCM and the far-forward neutral collections).
+// Needs: reco. Collections read: ReconstructedLambdaCandidates (ReconstructedLambdas before
+// EICrecon 1.44) and, through its particles relation, the decay products
+// (Reconstructed Lambda[Candidate] DecayProductsCM and the far-forward neutral collections).
 // Columns: evt, then a 27-column reconstructed particle block for the Λ (lam), the neutron
 // (neut) and the two photons (gamone, gamtwo): identity, kinematics, reference point, PID,
 // relation counts and the 4×4 covariance.
@@ -23,7 +24,8 @@ public:
     std::string role() const override { return "reco_ff_lambda"; }
     Needs needs() const override { return Needs{.reco = true, .sim = false}; }
     std::vector<std::string> collections() const override {
-        return {"ReconstructedLambdas", "ReconstructedLambdaDecayProductsCM", "ReconstructedHcalFarForwardZDCNeutrals",
+        return {"ReconstructedLambdaCandidates", "ReconstructedLambdaCandidateDecayProductsCM",
+                "ReconstructedLambdas", "ReconstructedLambdaDecayProductsCM", "ReconstructedHcalFarForwardZDCNeutrals",
                 "ReconstructedFarForwardZDCNeutrals", "ReconstructedNeutralParticles"};
     }
 
@@ -53,9 +55,9 @@ private:
     }
 
     void write_event(const EventInputs& inputs) override {
-        const auto* lambdas = get_optional_collection<edm4eic::ReconstructedParticleCollection>(*inputs.reco, "ReconstructedLambdas");
+        const auto* lambdas = get_first_collection<edm4eic::ReconstructedParticleCollection>(*inputs.reco, far_forward_lambda_collections());
         if (!lambdas) {
-            skip_notes.note("ReconstructedLambdas", "collection not in file");
+            skip_notes.note("ReconstructedLambdaCandidates / ReconstructedLambdas", "collection not in file");
             return;
         }
         for (const auto& lambda : *lambdas) {

@@ -15,11 +15,29 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 template <typename CollectionT>
 const CollectionT* get_optional_collection(const podio::Frame& frame, const std::string& name) {
     const podio::CollectionBase* collection = frame.get(name);
     return collection ? dynamic_cast<const CollectionT*>(collection) : nullptr;
+}
+
+// The far-forward ZDC Λ (n γ γ) collection, newest name first: ReconstructedLambdaCandidates since
+// EICrecon 1.44 (2026-12 campaign), ReconstructedLambdas before. The decay products follow the same
+// rename (ReconstructedLambdaCandidateDecayProductsCM / ReconstructedLambdaDecayProductsCM).
+inline const std::vector<std::string>& far_forward_lambda_collections() {
+    static const std::vector<std::string> names = {"ReconstructedLambdaCandidates", "ReconstructedLambdas"};
+    return names;
+}
+
+/// The first collection of `names` that the frame holds with the requested type, or nullptr.
+template <typename CollectionT>
+const CollectionT* get_first_collection(const podio::Frame& frame, const std::vector<std::string>& names) {
+    for (const std::string& name : names) {
+        if (const auto* collection = get_optional_collection<CollectionT>(frame, name)) return collection;
+    }
+    return nullptr;
 }
 
 inline uint64_t event_number_of(const podio::Frame& frame, const std::string& file_path, uint64_t entry_index) {

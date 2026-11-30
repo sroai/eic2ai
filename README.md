@@ -111,8 +111,8 @@ name per quantity across roles.
 ## Roles
 
 `eic2ai --list-writers` prints the table. Reco roles (need `--reco`): trk_hits, calo_clusters, mc_dis,
-mc_particles, mcpart_lambda, reco_particles, reco_dis, reco_ff_lambda, lambda_acceptance, comb_candidates
-(+ `_events`). Paired (need both): cal_hits. Sim roles (need `--sim`): acceptance_ppim (+ `_prot_hits`,
+mc_particles, mcpart_lambda, reco_particles, reco_dis, reco_ff_lambda, reco_charged_lambda,
+lambda_acceptance, comb_candidates (+ `_events`). Paired (need both): cal_hits. Sim roles (need `--sim`): acceptance_ppim (+ `_prot_hits`,
 `_pimin_hits`), acceptance_npi0, combinatorics_ppim. Any input: event_index (one row per event).
 
 ## Output contract

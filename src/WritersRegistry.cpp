@@ -13,6 +13,7 @@
 #include "writer_McParticlesWriter.hpp"
 #include "writer_McpartLambdaWriter.hpp"
 #include "writer_RecoDisWriter.hpp"
+#include "writer_RecoChargedLambdaWriter.hpp"
 #include "writer_RecoFfLambdaWriter.hpp"
 #include "writer_RecoParticlesWriter.hpp"
 #include "writer_TrkHitsWriter.hpp"
@@ -42,6 +43,7 @@ const std::vector<Entry>& writer_table() {
         {"reco_particles",    []() -> std::unique_ptr<Writer> { return std::make_unique<RecoParticlesWriter>(); }},
         {"reco_dis",          []() -> std::unique_ptr<Writer> { return std::make_unique<RecoDisWriter>(); }},
         {"reco_ff_lambda",    []() -> std::unique_ptr<Writer> { return std::make_unique<RecoFfLambdaWriter>(); }},
+        {"reco_charged_lambda", []() -> std::unique_ptr<Writer> { return std::make_unique<RecoChargedLambdaWriter>(); }},
         {"lambda_acceptance", []() -> std::unique_ptr<Writer> { return std::make_unique<LambdaAcceptanceWriter>(); }},
         {"comb_candidates",   []() -> std::unique_ptr<Writer> { return std::make_unique<CombCandidatesWriter>(); }},
         {"acceptance_ppim",   []() -> std::unique_ptr<Writer> { return std::make_unique<AcceptancePpimWriter>(); }},
