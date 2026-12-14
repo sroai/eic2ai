@@ -35,6 +35,7 @@ public:
     std::vector<std::string> collections() const override {
         std::vector<std::string> names = {"MCParticles"};
         names.insert(names.end(), tracker_collections().begin(), tracker_collections().end());
+        for (const auto& [column_name, file_name] : newer_tracker_names()) names.push_back(file_name);
         for (const std::string& calorimeter : calorimeter_collections()) {
             names.push_back(calorimeter);
             names.push_back(calorimeter + "Contributions");
@@ -67,6 +68,16 @@ private:
         return names;
     }
 
+    /// Sim-hit collections the epic geometry renamed (seen in the 2026-12 files): the flag and the hit rows keep
+    /// the column's name, the hits are read under the new name when the old one is not in the file.
+    static const std::map<std::string, std::string>& newer_tracker_names() {
+        static const std::map<std::string, std::string> names = {
+            {"DIRCBarHits", "DIRCHits"},
+            {"RICHEndcapNHits", "PFRICHHits"},
+        };
+        return names;
+    }
+
     /// Central and far-forward calorimeters; the ECAL forward insert left the geometry and is not listed.
     static const std::vector<std::string>& calorimeter_collections() {
         static const std::vector<std::string> names = {
@@ -79,6 +90,10 @@ private:
     bool write_tracker_hits(const podio::Frame& sim, const std::string& collection_name, const edm4hep::MCParticle& particle,
                             const std::string& hits_output, uint64_t evt, int lambda_index) {
         const auto* hits = get_optional_collection<edm4hep::SimTrackerHitCollection>(sim, collection_name);
+        const auto newer = newer_tracker_names().find(collection_name);
+        if (!hits && newer != newer_tracker_names().end()) {
+            hits = get_optional_collection<edm4hep::SimTrackerHitCollection>(sim, newer->second);
+        }
         if (!hits) return false;
         bool detected = false;
         for (const auto& hit : *hits) {

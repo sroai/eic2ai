@@ -12,7 +12,8 @@
 // Port of csv_convert/edm4eic_trk_hits.cxx (process_tracker_hits); the macro's columns are
 // byte-identical to its rows, the header follows column_renames.py (prt_status → prt_gen_status);
 // the four prt_primary_* columns were added after them (2026-11, eic2ai-space/reports/
-// findings_applied_2026-11.md). Trap: the TrackerHit of a raw hit is found by a linear scan of the RecHits
+// findings_applied_2026-11.md); trk_hit_sim_time (the simulated hit's Geant4 time) after them (2026-12).
+// Trap: the TrackerHit of a raw hit is found by a linear scan of the RecHits
 // collection (first match by rawHit id), as in the macro. Keep the scan until the parity gate
 // has passed on a faster lookup.
 #pragma once
@@ -50,7 +51,8 @@ public:
                "trk_hit_pos_x,trk_hit_pos_y,trk_hit_pos_z,trk_hit_time,"
                "trk_hit_pos_err_xx,trk_hit_pos_err_yy,trk_hit_pos_err_zz,trk_hit_time_err,"
                "trk_hit_edep,trk_hit_edep_err,"
-               "prt_primary_index,prt_primary_pdg,prt_primary_child_index,prt_primary_child_pdg";
+               "prt_primary_index,prt_primary_pdg,prt_primary_child_index,prt_primary_child_pdg,"
+               "trk_hit_sim_time";
     }
 
 private:
@@ -102,8 +104,10 @@ private:
         int64_t prt_primary_child_index; // the primary's daughter on the chain from prt (the Λ decay product for a Λ); -1 when prt is the primary
         int32_t prt_primary_child_pdg;   // its PDG code (0 with index -1)
 
+        float trk_hit_sim_time;          // Geant4 time of the simulated hit behind this association [ns] (frame time in frame samples)
+
         std::string csv_line() const {
-            return fmt::format("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+            return fmt::format("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
                 evt, hit_index, prt_index,
                 prt_pdg, prt_gen_status, prt_origin, prt_energy, prt_charge,
                 prt_mom_x, prt_mom_y, prt_mom_z,
@@ -113,7 +117,8 @@ private:
                 trk_hit_pos_x, trk_hit_pos_y, trk_hit_pos_z, trk_hit_time,
                 trk_hit_pos_err_xx, trk_hit_pos_err_yy, trk_hit_pos_err_zz, trk_hit_time_err,
                 trk_hit_edep, trk_hit_edep_err,
-                prt_primary_index, prt_primary_pdg, prt_primary_child_index, prt_primary_child_pdg);
+                prt_primary_index, prt_primary_pdg, prt_primary_child_index, prt_primary_child_pdg,
+                trk_hit_sim_time);
         }
     };
 
@@ -142,6 +147,10 @@ private:
             {"SiEndcapTrackerRawHitAssociations",    "SiEndcapTrackerRecHits",    "SiEndcapTrackerRawHits",    "TrackerEndcapHits"},
             {"TOFBarrelRawHitAssociations",          "TOFBarrelRecHits",          "TOFBarrelRawHits",          "TOFBarrelHits"},
             {"TOFEndcapRawHitAssociations",          "TOFEndcapRecHits",          "TOFEndcapRawHits",          "TOFEndcapHits"},
+            // EICrecon 1.44 (PR eic/EICrecon#3012) digitizes TOF after charge sharing and writes these
+            // names instead; a file has one pair or the other, the missing one is skipped with a note.
+            {"TOFBarrelSharedRawHitAssociations",    "TOFBarrelSharedRecHits",    "TOFBarrelSharedRawHits",    "TOFBarrelSharedHits"},
+            {"TOFEndcapSharedRawHitAssociations",    "TOFEndcapSharedRecHits",    "TOFEndcapSharedRawHits",    "TOFEndcapSharedHits"},
         };
         return table;
     }
@@ -232,6 +241,8 @@ private:
             record.prt_primary_pdg = ancestry.primary_pdg;
             record.prt_primary_child_index = ancestry.child_index;
             record.prt_primary_child_pdg = ancestry.child_pdg;
+
+            record.trk_hit_sim_time = association.getSimHit().getTime();
 
             write_row(record.csv_line());
         }

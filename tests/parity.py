@@ -70,7 +70,7 @@ PRIMARY_COLUMNS = ["prt_primary_index", "prt_primary_pdg", "prt_primary_child_in
 ELECTRON_COLUMNS = ["index", "energy", "mom_x", "mom_y", "mom_z", "ref_pos_x", "ref_pos_y", "ref_pos_z",
                     "pid_goodness", "type", "n_clusters", "n_tracks", "n_particles", "n_particle_ids"]
 ADDED_COLUMNS = {
-    "trk_hits": PRIMARY_COLUMNS,
+    "trk_hits": PRIMARY_COLUMNS + ["trk_hit_sim_time"],
     "cal_hits": PRIMARY_COLUMNS,
     "calo_clusters": ["clu_link_index"] + PRIMARY_COLUMNS,
     "reco_dis": ["truth_x", "truth_q2", "truth_y", "truth_nu", "truth_w",

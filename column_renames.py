@@ -33,6 +33,7 @@ its cluster collection (it was the association's index); clu_link_index is the a
   cov_xx .. cov_tt                      covariance of a reconstructed particle
   collection, cell_id, system_id, system_name, pos_x/y/z, time, pos_err_xx/yy/zz, time_err, edep, edep_err,
   energy_err, path_length               hits and clusters
+  sim_time                              Geant4 time of the simulated hit behind a reconstructed one (trk_hit_sim_time)
   decay, decay_pos_x/y/z, is_first      Λ decay code (lambda_decay.hpp), decay vertex, first-Λ flag
 """
 
