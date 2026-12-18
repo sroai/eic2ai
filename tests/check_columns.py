@@ -29,7 +29,7 @@ QUANTITIES = {
     "ref_pos_x", "ref_pos_y", "ref_pos_z", "pid_goodness", "type", "n_candidates",
     "n_clusters", "n_tracks", "n_particles", "n_particle_ids", "n_cluster_hits", "n_track_measurements", "n_tracker_hits",
     "cov_xx", "cov_xy", "cov_xz", "cov_yy", "cov_yz", "cov_zz", "cov_xt", "cov_yt", "cov_zt", "cov_tt",
-    "collection", "cell_id", "system_id", "system_name", "pos_x", "pos_y", "pos_z", "time",
+    "collection", "collection_id", "cell_id", "system_id", "system_name", "pos_x", "pos_y", "pos_z", "time",
     "pos_err_xx", "pos_err_yy", "pos_err_zz", "time_err", "edep", "edep_err", "energy_err", "path_length", "sim_time",
     "first_cell_id", "nhits", "assoc_weight", "link_index",
     "is_first", "decay", "decay_pos_x", "decay_pos_y", "decay_pos_z",
