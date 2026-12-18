@@ -1,263 +1,404 @@
-// Direct Cluster::getHits() membership with cluster association metadata and sim-cell truth.
-// Hit object IDs identify membership. Cell IDs match the hit to simulation truth.
+
 #pragma once
 
 #include "Writer.hpp"
-#include "calorimeter_truth.hpp"
 
 #include <edm4eic/CalorimeterHitCollection.h>
 #include <edm4eic/ClusterCollection.h>
-#include <edm4eic/MCRecoClusterParticleAssociationCollection.h>
 #include <fmt/core.h>
+#include <fmt/ranges.h>
+#include <tuple>
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
-#include <utility>
 #include <vector>
 
 class CaloClusterHitsWriter : public Writer {
 public:
-    std::string role() const override { return "calo_cluster_hits"; }
-    Needs needs() const override { return Needs{.reco = true, .sim = true}; }
+	std::string role() const override { return "calo_cluster_hits"; }
 
-    std::string csv_header() const override {
-        return "evt,clu_index,clu_link_index,clu_collection,clu_collection_id,"
-               "clu_first_cell_id,clu_system_id,clu_system_name,clu_type,clu_energy,"
-               "clu_energy_err,clu_time,clu_time_err,clu_nhits,clu_pos_x,"
-               "clu_pos_y,clu_pos_z,clu_pos_err_xx,clu_pos_err_yy,clu_pos_err_zz,"
-               "clu_theta,clu_phi,clu_assoc_weight,cal_hit_collection,cal_hit_collection_id,"
-               "cal_hit_index,cal_hit_cell_id,cal_hit_system_id,cal_hit_system_name,cal_hit_pos_x,"
-               "cal_hit_pos_y,cal_hit_pos_z,cal_hit_energy,cal_hit_energy_err,cal_hit_time,"
-               "cal_hit_time_err,cal_hit_sim_energy,cal_hit_sim_time,cal_hit_n_contrib,cal_hit_label_purity,"
-               "cal_hit_prt_index,cal_hit_prt_pdg,cal_hit_prt_gen_status,cal_hit_prt_origin,cal_hit_prt_energy,"
-               "cal_hit_prt_charge,cal_hit_prt_mom_x,cal_hit_prt_mom_y,cal_hit_prt_mom_z,cal_hit_prt_vtx_time,"
-               "cal_hit_prt_vtx_pos_x,cal_hit_prt_vtx_pos_y,cal_hit_prt_vtx_pos_z,cal_hit_prt_end_pos_x,cal_hit_prt_end_pos_y,"
-               "cal_hit_prt_end_pos_z,cal_hit_prt_primary_index,cal_hit_prt_primary_pdg,cal_hit_prt_primary_child_index,cal_hit_prt_primary_child_pdg";
-    }
+	Needs needs() const override { return Needs{.reco = true, .sim = false}; }
 
-    std::vector<std::string> collections() const override {
-        std::vector<std::string> names = {"MCParticles"};
-        for (const auto& name : cluster_names()) {
-            names.push_back(name);
-            names.push_back(association_name(name));
-        }
-        for (const auto& detector : detectors()) {
-            names.push_back(detector + "RecHits");
-            names.push_back(detector + "Hits");
-            names.push_back(detector + "HitsContributions");
-        }
-        for (const auto& truth : reco_frame_truth()) {
-            names.push_back(truth.sim_hits);
-            names.push_back(truth.contributions);
-        }
-        return names;
-    }
+	std::string csv_header() const override {
+		// clang-format off
+        const std::vector<std::string> header = {
+            "evt",
+
+            // Cluster fields
+            "clu_index",
+            "clu_collection",
+            "clu_first_cell_id",
+            "clu_system_id",
+            "clu_system_name",
+            "clu_type",
+            "clu_energy",
+            "clu_energy_err",
+            "clu_time",
+            "clu_time_err",
+            "clu_nhits",
+            "clu_pos_x",
+            "clu_pos_y",
+            "clu_pos_z",
+            "clu_pos_err_xx",
+            "clu_pos_err_yy",
+            "clu_pos_err_zz",
+            "clu_theta",
+            "clu_phi",
+
+            // Reconstructed hit fields
+            "cal_hit_collection",
+            "cal_hit_collection_id",
+            "cal_hit_index",
+            "cal_hit_cell_id",
+            "cal_hit_system_id",
+            "cal_hit_system_name",
+            "cal_hit_pos_x",
+            "cal_hit_pos_y",
+            "cal_hit_pos_z",
+            "cal_hit_energy",
+            "cal_hit_energy_err",
+            "cal_hit_time",
+            "cal_hit_time_err"
+        };
+		// clang-format on
+
+		return fmt::format("{}", fmt::join(header, ","));
+	}
+
+	std::vector<std::string> collections() const override {
+		std::vector<std::string> names = cluster_names();
+
+		const auto &hits = hit_collection_candidates();
+
+		names.insert(names.end(), hits.begin(), hits.end());
+
+		return names;
+	}
 
 private:
-    struct ClusterLink {
-        int32_t index; // Index in the association collection corresponding to clu_collection.
-        float weight;  // Cluster to MC particle association weight.
-    };
+	using HitCollectionNames = std::unordered_map<uint32_t, std::string>;
 
-    struct RecHitCollection {
-        std::string name;
-        CalorimeterSimCells sim_by_cell;
-        std::unordered_map<uint64_t, CalorimeterCellTruth> truth_by_cell;
-    };
-    using RecHitCollections = std::unordered_map<uint32_t, RecHitCollection>;
+	uint64_t unavailable_hits_ = 0;
+	uint64_t empty_clusters_ = 0;
+	uint64_t unknown_hit_collections_ = 0;
 
-    static const std::vector<std::string>& cluster_names() {
-        static const std::vector<std::string> names = {
-            "B0ECalClusters",
+	struct Record {
+		uint64_t evt;
 
-            "EcalBarrelClusters",
-            "EcalBarrelExpectedClusters",
-            "EcalBarrelRemnantClusters",
-            "EcalBarrelImagingClusters",
-            "EcalBarrelScFiClusters",
-            "EcalBarrelScFiTopoClusters",
-            "EcalBarrelTruthClusters",
+		// Cluster fields
+		int64_t clu_index = -1;
+		std::string clu_collection;
 
-            "EcalEndcapNClusters",
-            "EcalEndcapNExpectedClusters",
-            "EcalEndcapNRemnantClusters",
-            "EcalEndcapNSplitMergeClusters",
-            "EcalEndcapNTruthClusters",
+		uint64_t clu_first_cell_id;
+		uint64_t clu_system_id;
+		std::string clu_system_name;
 
-            "EcalEndcapPClusters",
-            "EcalEndcapPExpectedClusters",
-            "EcalEndcapPRemnantClusters",
-            "EcalEndcapPSplitMergeClusters",
-            "EcalEndcapPTruthClusters",
+		int32_t clu_type;
+		float clu_energy;	  // [GeV]
+		float clu_energy_err; // [GeV]
+		float clu_time;		  // [ns]
+		float clu_time_err;	  // [ns]
+		uint32_t clu_nhits;
 
-            "EcalFarForwardZDCClusters",
-            "EcalFarForwardZDCTruthClusters",
+		float clu_pos_x; // [mm]
+		float clu_pos_y;
+		float clu_pos_z;
 
-            "HcalFarForwardZDCClusters",
-            "HcalFarForwardZDCClustersBaseline",
-            "HcalFarForwardZDCTruthClusters",
+		float clu_pos_err_xx; // [mm^2]
+		float clu_pos_err_yy;
+		float clu_pos_err_zz;
 
-            "EcalLumiSpecClusters",
-            "EcalLumiSpecTruthClusters",
+		float clu_theta; // [rad]
+		float clu_phi;	 // [rad]
 
-            "HcalBarrelClusters",
-            "HcalBarrelExpectedClusters",
-            "HcalBarrelRemnantClusters",
-            "HcalBarrelSplitMergeClusters",
-            "HcalBarrelTruthClusters",
+		// Reconstructed calorimeter hit
+		std::string cal_hit_collection;
+		uint32_t cal_hit_collection_id;
+		int32_t cal_hit_index;
+		uint64_t cal_hit_cell_id;
 
-            "HcalEndcapNClusters",
-            "HcalEndcapNExpectedClusters",
-            "HcalEndcapNRemnantClusters",
-            "HcalEndcapNSplitMergeClusters",
-            "HcalEndcapNTruthClusters",
+		uint64_t cal_hit_system_id;
+		std::string cal_hit_system_name;
 
-            "HcalEndcapPInsertClusters",
-            "HcalEndcapPInsertExpectedClusters",
-            "HcalEndcapPInsertRemnantClusters",
+		float cal_hit_pos_x; // [mm]
+		float cal_hit_pos_y;
+		float cal_hit_pos_z;
 
-            "LFHCALClusters",
-            "LFHCALExpectedClusters",
-            "LFHCALRemnantClusters",
-            "LFHCALSplitMergeClusters"
-        };
+		float cal_hit_energy;	  // [GeV]
+		float cal_hit_energy_err; // [GeV]
+		float cal_hit_time;		  // [ns]
+		float cal_hit_time_err;	  // [ns]
 
-        return names;
-    }
+		std::string csv_line() const {
+			// clang-format off
+            const auto fields = std::make_tuple(
+                evt,
 
-    static const std::vector<std::string>& detectors() {
-        static const std::vector<std::string> names = {
-            "B0ECal", "EcalBarrel", "EcalBarrelImaging", "EcalBarrelScFi",
-            "EcalEndcapN", "EcalEndcapP", "EcalFarForwardZDC", "EcalLumiSpec",
-            "HcalBarrel", "HcalEndcapN", "HcalEndcapP", "HcalEndcapPInsert",
-            "HcalFarForwardZDC", "LFHCAL",
-        };
-        return names;
-    }
+                // Cluster fields
+                clu_index,
+                clu_collection,
+                clu_first_cell_id,
+                clu_system_id,
+                clu_system_name,
+                clu_type,
+                clu_energy,
+                clu_energy_err,
+                clu_time,
+                clu_time_err,
+                clu_nhits,
+                clu_pos_x,
+                clu_pos_y,
+                clu_pos_z,
+                clu_pos_err_xx,
+                clu_pos_err_yy,
+                clu_pos_err_zz,
+                clu_theta,
+                clu_phi,
 
-    static std::string association_name(std::string cluster_name) {
-        return cluster_name.replace(cluster_name.find("Clusters"), 8, "ClusterAssociations");
-    }
+                // Reconstructed hit fields
+                cal_hit_collection,
+                cal_hit_collection_id,
+                cal_hit_index,
+                cal_hit_cell_id,
+                cal_hit_system_id,
+                cal_hit_system_name,
+                cal_hit_pos_x,
+                cal_hit_pos_y,
+                cal_hit_pos_z,
+                cal_hit_energy,
+                cal_hit_energy_err,
+                cal_hit_time,
+                cal_hit_time_err
+            );
+			// clang-format on
 
-    RecHitCollections rec_hit_collections(const EventInputs& inputs) {
-        RecHitCollections result;
-        for (const auto& detector : detectors()) {
-            auto rec_name = detector + "RecHits";
-            const auto* hits = get_optional_collection<edm4eic::CalorimeterHitCollection>(*inputs.reco, rec_name);
-            if (!hits || hits->empty()) continue;
+			return fmt::format("{}", fmt::join(fields, ","));
+		}
+	};
 
-            const auto* sim_hits = reco_frame_calorimeter_sim_hits(*inputs.reco, rec_name, skip_notes);
-            if (!sim_hits) {
-                sim_hits = get_optional_collection<edm4hep::SimCalorimeterHitCollection>(*inputs.sim, detector + "Hits");
-            }
-            RecHitCollection collection;
-            collection.name = std::move(rec_name);
-            if (sim_hits) collection.sim_by_cell = index_calorimeter_sim_cells(*sim_hits);
-            result.emplace(hits->getID(), std::move(collection));
-        }
-        return result;
-    }
+	static const std::vector<std::string> &cluster_names() {
+		static const std::vector<std::string> names = {
+			"B0ECalClusters",
 
-    void write_event(const EventInputs& inputs) override {
-        auto rec_hits = rec_hit_collections(inputs);
-        for (const auto& name : cluster_names()) {
-            const auto* clusters = get_optional_collection<edm4eic::ClusterCollection>(*inputs.reco, name);
-            if (!clusters || clusters->empty()) continue;
+			"EcalBarrelClusters",
+			"EcalBarrelImagingClusters",
+			"EcalBarrelScFiClusters",
+			"EcalBarrelScFiTopoClusters",
+			"EcalBarrelTruthClusters",
 
-            std::unordered_map<int32_t, std::vector<ClusterLink>> links_by_cluster;
-            const auto* associations = get_optional_collection<edm4eic::MCRecoClusterParticleAssociationCollection>(
-                *inputs.reco, association_name(name));
-            if (associations) {
-                for (const auto& assoc : *associations) {
-                    const auto cluster = assoc.getRec();
-                    if (!cluster.isAvailable() || cluster.getObjectID().collectionID != clusters->getID()) continue;
-                    if (!assoc.getSim().isAvailable()) continue;
-                    links_by_cluster[cluster.getObjectID().index].push_back({assoc.getObjectID().index, assoc.getWeight()});
-                }
-            }
+			"EcalEndcapNClusters",
+			"EcalEndcapNSplitMergeClusters",
+			"EcalEndcapNTruthClusters",
 
-            for (const auto& cluster : *clusters) {
-                const auto link = links_by_cluster.find(cluster.getObjectID().index);
-                write_cluster(inputs.entry_index, name, cluster,
-                              link == links_by_cluster.end() ? nullptr : &link->second, rec_hits);
-            }
-        }
-    }
+			"EcalEndcapPClusters",
+			"EcalEndcapPSplitMergeClusters",
+			"EcalEndcapPTruthClusters",
 
-    void write_cluster(uint64_t evt, const std::string& name, const edm4eic::Cluster& cluster,
-                       const std::vector<ClusterLink>* links, RecHitCollections& rec_hits) {
-        const auto cid = cluster.getObjectID();
-        const auto hits = cluster.getHits();
-        uint64_t first_cell = 0;
-        for (const auto& hit : hits) {
-            if (hit.isAvailable() && rec_hits.contains(hit.getObjectID().collectionID) && hit.getCellID() != 0) {
-                first_cell = hit.getCellID();
-                break;
-            }
-        }
+			"EcalFarForwardZDCClusters",
+			"EcalFarForwardZDCTruthClusters",
 
-        std::string cluster_fields;
-        std::unordered_set<uint64_t> seen_hits;
-        for (const auto& hit : hits) {
-            if (!hit.isAvailable()) continue;
-            const auto hid = hit.getObjectID();
-            const auto rec = rec_hits.find(hid.collectionID);
-            if (rec == rec_hits.end()) continue;
-            const uint64_t key = (uint64_t(hid.collectionID) << 32) | uint32_t(hid.index);
-            if (!seen_hits.insert(key).second) continue;
+			"HcalFarForwardZDCClusters",
+			"HcalFarForwardZDCClustersBaseline",
+			"HcalFarForwardZDCTruthClusters",
 
-            if (cluster_fields.empty()) cluster_fields = format_cluster(cluster, first_cell);
-            const auto hit_fields = format_hit(hit, rec->second);
-            if (links) {
-                for (const auto& link : *links) {
-                    write_row(fmt::format("{},{},{},{},{},{},{},{}", evt, cid.index, link.index, name,
-                                          cid.collectionID, cluster_fields, link.weight, hit_fields));
-                }
-            } else {
-                write_row(fmt::format("{},{},-1,{},{},{},0,{}", evt, cid.index, name,
-                                      cid.collectionID, cluster_fields, hit_fields));
-            }
-        }
-    }
+			"EcalLumiSpecClusters",
+			"EcalLumiSpecTruthClusters",
 
-    std::string format_cluster(const edm4eic::Cluster& cluster, uint64_t first_cell) {
-        const auto system = system_of(first_cell);
-        const auto position = cluster.getPosition();
-        const auto error = cluster.getPositionError();
-        return fmt::format("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
-                           first_cell, system.id, system.name, cluster.getType(),
-                           cluster.getEnergy(), cluster.getEnergyError(), cluster.getTime(), cluster.getTimeError(),
-                           cluster.getNhits(), position.x, position.y, position.z, error.xx, error.yy, error.zz,
-                           cluster.getIntrinsicTheta(), cluster.getIntrinsicPhi());
-    }
+			"HcalBarrelClusters",
+			"HcalBarrelSplitMergeClusters",
+			"HcalBarrelTruthClusters",
 
-    std::string format_hit(const edm4eic::CalorimeterHit& hit, RecHitCollection& collection) {
-        const auto id = hit.getObjectID();
-        const auto cell_id = hit.getCellID();
-        const auto system = system_of(cell_id);
-        const auto position = hit.getPosition();
+			"HcalEndcapNClusters",
+			"HcalEndcapNSplitMergeClusters",
+			"HcalEndcapNTruthClusters",
 
-        auto [cached, inserted] = collection.truth_by_cell.try_emplace(cell_id);
-        if (inserted) {
-            const auto match = collection.sim_by_cell.find(cell_id);
-            if (match != collection.sim_by_cell.end()) label_calorimeter_sim_cell(match->second, cached->second);
-        }
-        const auto& t = cached->second;
+			"HcalEndcapPInsertClusters",
 
-        return fmt::format("{},{},{},{},{},{},{},{},{},{},{},{},{}," // Reconstructed hit.
-                           "{},{},{},{},"                          // Simulated cell.
-                           "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}," // Representative particle.
-                           "{},{},{},{}",                         // Particle ancestry.
-                           collection.name, id.collectionID, id.index, cell_id, system.id, system.name,
-                           position.x, position.y, position.z,
-                           hit.getEnergy(), hit.getEnergyError(), hit.getTime(), hit.getTimeError(),
-                           t.sim_energy, t.sim_time, t.n_contrib, t.label_purity,
-                           t.prt_index, t.prt_pdg, t.prt_gen_status, t.prt_origin, t.prt_energy, t.prt_charge,
-                           t.prt_mom_x, t.prt_mom_y, t.prt_mom_z,
-                           t.prt_vtx_time, t.prt_vtx_pos_x, t.prt_vtx_pos_y, t.prt_vtx_pos_z,
-                           t.prt_end_pos_x, t.prt_end_pos_y, t.prt_end_pos_z,
-                           t.prt_primary_index, t.prt_primary_pdg, t.prt_primary_child_index, t.prt_primary_child_pdg);
-    }
+			"LFHCALClusters",
+			"LFHCALSplitMergeClusters"
+		};
+
+		return names;
+	}
+
+	static const std::vector<std::string> &hit_collection_candidates() {
+		static const auto names = [] {
+			const std::vector<std::string> detectors = {
+				"B0ECal",	   "EcalBarrel",		"EcalBarrelImaging", "EcalBarrelScFi", "EcalEndcapN",
+				"EcalEndcapP", "EcalFarForwardZDC", "EcalLumiSpec",		 "HcalBarrel",	   "HcalEndcapN",
+				"HcalEndcapP", "HcalEndcapPInsert", "HcalFarForwardZDC", "LFHCAL"
+			};
+
+			std::vector<std::string> result;
+			result.reserve(detectors.size() * 3);
+
+			for (const auto &detector : detectors) {
+				result.push_back(detector + "RecHits");
+			}
+
+			return result;
+		}();
+
+		return names;
+	}
+
+	HitCollectionNames hit_collection_names(const podio::Frame &reco) {
+		HitCollectionNames result;
+
+		const auto &candidates = hit_collection_candidates();
+
+		result.reserve(candidates.size());
+
+		for (const auto &name : candidates) {
+			const auto *hits = get_optional_collection<edm4eic::CalorimeterHitCollection>(reco, name);
+
+			if (!hits || hits->empty())
+				continue;
+
+			const auto id = (*hits)[0].getObjectID();
+
+			result.emplace(id.collectionID, name);
+		}
+
+		return result;
+	}
+
+	void write_event(const EventInputs &inputs) override {
+		const auto &reco = *inputs.reco;
+		const uint64_t evt = inputs.entry_index;
+
+		const auto collection_names = hit_collection_names(reco);
+
+		for (const auto &name : cluster_names()) {
+			write_cluster_collection(reco, name, evt, collection_names);
+		}
+	}
+
+	void write_cluster_collection(
+		const podio::Frame &reco, const std::string &cluster_name, uint64_t evt,
+		const HitCollectionNames &collection_names
+	) {
+		const auto *clusters = get_optional_collection<edm4eic::ClusterCollection>(reco, cluster_name);
+
+		if (!clusters) {
+			skip_notes.note(cluster_name, "cluster collection not in reco file");
+			return;
+		}
+
+		for (const auto &cluster : *clusters) {
+			const auto hits = cluster.getHits();
+
+			if (hits.empty()) {
+				++empty_clusters_;
+				continue;
+			}
+
+			// Fill cluster fields once per cluster.
+			Record cluster_record{};
+			cluster_record.evt = evt;
+
+			fill_cluster_record(cluster_record, cluster_name, cluster);
+
+			for (const auto &hit : hits) {
+				if (!hit.isAvailable()) {
+					++unavailable_hits_;
+					continue;
+				}
+
+				const auto hid = hit.getObjectID();
+
+				const auto name = collection_names.find(hid.collectionID);
+
+				const bool known = name != collection_names.end();
+
+				if (!known)
+					++unknown_hit_collections_;
+
+				// Copy cluster fields and populate hit fields.
+				Record record = cluster_record;
+
+				fill_hit_record(record, known ? name->second : "", hit);
+
+				write_row(record.csv_line());
+			}
+		}
+	}
+
+	std::string summary_notes() const override {
+		return fmt::format(
+			"empty clusters: {}; "
+			"unavailable hit relations: {}; "
+			"unknown hit collections: {}",
+			empty_clusters_, unavailable_hits_, unknown_hit_collections_
+		);
+	}
+
+	void fill_cluster_record(Record &record, const std::string &cluster_name, const edm4eic::Cluster &cluster) {
+		record.clu_index = cluster.getObjectID().index;
+		record.clu_collection = cluster_name;
+
+		uint64_t first_cell_id = 0;
+
+		for (const auto &hit : cluster.getHits()) {
+			if (hit.isAvailable() && hit.getCellID() != 0) {
+				first_cell_id = hit.getCellID();
+				break;
+			}
+		}
+
+		const SystemInfo system = system_of(first_cell_id);
+
+		record.clu_first_cell_id = first_cell_id;
+		record.clu_system_id = system.id;
+		record.clu_system_name = system.name;
+
+		record.clu_type = cluster.getType();
+		record.clu_energy = cluster.getEnergy();
+		record.clu_energy_err = cluster.getEnergyError();
+		record.clu_time = cluster.getTime();
+		record.clu_time_err = cluster.getTimeError();
+		record.clu_nhits = cluster.getNhits();
+
+		const auto pos = cluster.getPosition();
+
+		record.clu_pos_x = pos.x;
+		record.clu_pos_y = pos.y;
+		record.clu_pos_z = pos.z;
+
+		const auto pos_err = cluster.getPositionError();
+
+		record.clu_pos_err_xx = pos_err.xx;
+		record.clu_pos_err_yy = pos_err.yy;
+		record.clu_pos_err_zz = pos_err.zz;
+
+		record.clu_theta = cluster.getIntrinsicTheta();
+		record.clu_phi = cluster.getIntrinsicPhi();
+	}
+
+	void fill_hit_record(Record &record, const std::string &collection_name, const edm4eic::CalorimeterHit &hit) {
+		const auto id = hit.getObjectID();
+
+		record.cal_hit_collection = collection_name;
+		record.cal_hit_collection_id = id.collectionID;
+		record.cal_hit_index = id.index;
+		record.cal_hit_cell_id = hit.getCellID();
+
+		const SystemInfo system = system_of(record.cal_hit_cell_id);
+
+		record.cal_hit_system_id = system.id;
+		record.cal_hit_system_name = system.name;
+
+		const auto pos = hit.getPosition();
+
+		record.cal_hit_pos_x = pos.x;
+		record.cal_hit_pos_y = pos.y;
+		record.cal_hit_pos_z = pos.z;
+
+		record.cal_hit_energy = hit.getEnergy();
+		record.cal_hit_energy_err = hit.getEnergyError();
+		record.cal_hit_time = hit.getTime();
+		record.cal_hit_time_err = hit.getTimeError();
+	}
 };
