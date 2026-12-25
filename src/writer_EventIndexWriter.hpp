@@ -1,7 +1,7 @@
 // writer_EventIndexWriter.hpp — CSV role "event_index": one row per processed event.
 //
-// Needs: any input (reco, sim or both). Collections read: EventHeader (through PairReader).
-// Columns: evt, event_number, reco_collections, sim_collections.
+// Needs: any input (reco, sim or both). Collections read: EventHeader; parameter: EventWeights.
+// Columns: evt, event_number, reco_collections, sim_collections, event_weight.
 //
 // Purpose: a manifest of what a run processed (the event count of a complete conversion), and
 // the smallest complete writer to read first. Every other writer has this layout: header
@@ -9,15 +9,18 @@
 #pragma once
 
 #include "Writer.hpp"
+#include "podio_helpers.hpp"
 
 #include <fmt/core.h>
+
+#include <optional>
 
 class EventIndexWriter : public Writer {
 public:
     std::string role() const override { return "event_index"; }
     Needs needs() const override { return Needs{}; }
     std::vector<std::string> collections() const override { return {"EventHeader"}; }
-    std::string csv_header() const override { return "evt,event_number,reco_collections,sim_collections"; }
+    std::string csv_header() const override { return "evt,event_number,reco_collections,sim_collections,event_weight"; }
 
 private:
     /// One row per event.
@@ -26,9 +29,11 @@ private:
         uint64_t event_number;      // EventHeader.eventNumber
         size_t reco_collections;    // collections in the reco frame (0 without a reco file)
         size_t sim_collections;     // collections in the sim frame (0 without a sim file)
+        std::optional<double> event_weight;   // generator weight of the signal event; empty when absent
 
         std::string csv_line() const {
-            return fmt::format("{},{},{},{}", evt, event_number, reco_collections, sim_collections);
+            return fmt::format("{},{},{},{},{}", evt, event_number, reco_collections, sim_collections,
+                               event_weight ? fmt::format("{}", *event_weight) : "");
         }
     };
 
@@ -38,6 +43,8 @@ private:
         record.event_number = inputs.event_number;
         record.reco_collections = inputs.reco ? inputs.reco->getAvailableCollections().size() : 0;
         record.sim_collections = inputs.sim ? inputs.sim->getAvailableCollections().size() : 0;
+        // the sim frame is closest to the generator; reco files carry a copy of the parameter
+        record.event_weight = event_weight_of(inputs.sim ? *inputs.sim : *inputs.reco);
         write_row(record.csv_line());
     }
 };

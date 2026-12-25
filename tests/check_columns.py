@@ -41,7 +41,7 @@ QUANTITIES = {
 }
 
 WHOLE_NAMES = {
-    "evt", "event_number", "reco_collections", "sim_collections",
+    "evt", "event_number", "reco_collections", "sim_collections", "event_weight",
     "label_purity", "n_contrib", "sim_energy", "sim_time", "n_lambdas", "n_rp", "is_true_lam",
     "is_sul_prot", "is_sul_pimin", "dp_prot", "dth_prot", "dp_pimin", "dth_pimin",
     # mc_dis: the generator's own variable names
