@@ -71,7 +71,7 @@ ELECTRON_COLUMNS = ["index", "energy", "mom_x", "mom_y", "mom_z", "ref_pos_x", "
                     "pid_goodness", "type", "n_clusters", "n_tracks", "n_particles", "n_particle_ids"]
 ADDED_COLUMNS = {
     "trk_hits": PRIMARY_COLUMNS + ["trk_hit_sim_time"],
-    "cal_hits": PRIMARY_COLUMNS,
+    "cal_hits": PRIMARY_COLUMNS + ["cal_hit_collection_id", "cal_hit_index"],
     "calo_clusters": ["clu_link_index"] + PRIMARY_COLUMNS,
     "reco_dis": ["truth_x", "truth_q2", "truth_y", "truth_nu", "truth_w",
                  "mc_elec_index", "mc_lam_index", "mc_lam_decay", "mc_lam_end_pos_x", "mc_lam_end_pos_y", "mc_lam_end_pos_z",

@@ -5,6 +5,7 @@
 #include "writer_AcceptancePpimWriter.hpp"
 #include "writer_CalHitsWriter.hpp"
 #include "writer_CaloClustersWriter.hpp"
+#include "writer_CaloClusterHitsWriter.hpp"
 #include "writer_CombCandidatesWriter.hpp"
 #include "writer_CombinatoricsPpimWriter.hpp"
 #include "writer_EventIndexWriter.hpp"
@@ -37,6 +38,7 @@ const std::vector<Entry>& writer_table() {
         {"trk_hits",      []() -> std::unique_ptr<Writer> { return std::make_unique<TrkHitsWriter>(); }},
         {"cal_hits",      []() -> std::unique_ptr<Writer> { return std::make_unique<CalHitsWriter>(); }},
         {"calo_clusters", []() -> std::unique_ptr<Writer> { return std::make_unique<CaloClustersWriter>(); }},
+        {"calo_cluster_hits", []() -> std::unique_ptr<Writer> { return std::make_unique<CaloClusterHitsWriter>(); }},
         {"mc_dis",        []() -> std::unique_ptr<Writer> { return std::make_unique<McDisWriter>(); }},
         {"mc_particles",  []() -> std::unique_ptr<Writer> { return std::make_unique<McParticlesWriter>(); }},
         {"mcpart_lambda", []() -> std::unique_ptr<Writer> { return std::make_unique<McpartLambdaWriter>(); }},

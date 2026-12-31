@@ -77,6 +77,7 @@ OLD_TO_NEW = {
     "trk_hits": {"prt_status": "prt_gen_status"},
     "cal_hits": {"prt_status": "prt_gen_status", "rec_collection": "cal_hit_collection"},
     "calo_clusters": {"prt_status": "prt_gen_status"},
+    "calo_cluster_hits" : {},
     "mc_particles": {},
     "mc_dis": {"event": "evt"},
     "reco_particles": {"event": "evt", **{old: f"rec_{new}" for old, new in RECO_BLOCK.items() if not old.startswith("cov_")}},
